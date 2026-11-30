@@ -1,0 +1,2444 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Экран блокировки — визуальная имитация</title>
+<style>
+  :root {
+    --bg: #050b18;
+    --ink: #f4f7ff;
+    --muted: rgba(232, 238, 252, 0.68);
+    --faint: rgba(232, 238, 252, 0.44);
+    --glass: rgba(8, 14, 28, 0.34);
+    --line: rgba(255, 255, 255, 0.14);
+    --accent: #9dbcff;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button { font: inherit; }
+  button, [role="button"] { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .screen {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .wallpaper {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(80% 90% at 12% 8%, rgba(47, 107, 255, 0.48), transparent 58%),
+      radial-gradient(70% 80% at 88% 12%, rgba(122, 92, 255, 0.40), transparent 62%),
+      radial-gradient(80% 100% at 78% 92%, rgba(255, 126, 107, 0.30), transparent 60%),
+      linear-gradient(135deg, #061226 0%, #081a3a 34%, #14224b 58%, #2a1b45 80%, #3a1c2c 100%);
+  }
+
+  .wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(120% 90% at 50% 42%, transparent 30%, rgba(2, 6, 14, 0.42) 100%),
+      linear-gradient(180deg, rgba(2, 6, 14, 0.18), transparent 22%, transparent 70%, rgba(2, 6, 14, 0.45));
+  }
+
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(70px);
+    opacity: 0.55;
+    will-change: transform;
+  }
+
+  .orb-a {
+    width: 58vmax;
+    height: 58vmax;
+    left: -18vmax;
+    top: -22vmax;
+    background: radial-gradient(circle at 45% 45%, #2f6bff, transparent 66%);
+    animation: drift-a 26s ease-in-out infinite alternate;
+  }
+
+  .orb-b {
+    width: 52vmax;
+    height: 52vmax;
+    right: -18vmax;
+    top: -14vmax;
+    background: radial-gradient(circle at 55% 45%, #7a5cff, transparent 66%);
+    animation: drift-b 30s ease-in-out infinite alternate;
+  }
+
+  .orb-c {
+    width: 62vmax;
+    height: 62vmax;
+    right: 0;
+    bottom: -34vmax;
+    background: radial-gradient(circle at 50% 50%, #ff7e6b, transparent 62%);
+    animation: drift-c 28s ease-in-out infinite alternate;
+  }
+
+  .ribbon {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    width: 105vmax;
+    height: 20vmax;
+    transform: translate(-50%, -50%) rotate(-18deg);
+    border-radius: 50%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.20) 35%, rgba(188, 214, 255, 0.32) 50%, rgba(255, 255, 255, 0.16) 65%, transparent);
+    filter: blur(34px);
+    opacity: 0.5;
+  }
+
+  @keyframes drift-a {
+    to { transform: translate3d(6vmax, 4vmax, 0) scale(1.08); }
+  }
+
+  @keyframes drift-b {
+    to { transform: translate3d(-5vmax, 6vmax, 0) scale(1.06); }
+  }
+
+  @keyframes drift-c {
+    to { transform: translate3d(-6vmax, -4vmax, 0) scale(1.10); }
+  }
+
+  .screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    box-shadow: inset 0 0 180px rgba(0, 0, 0, 0.35);
+  }
+
+  .topbar {
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 22px 26px;
+  }
+
+  .demo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(245, 247, 255, 0.72);
+  }
+
+  .demo-badge .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ffb86b;
+    box-shadow: 0 0 0 4px rgba(255, 184, 107, 0.12);
+  }
+
+  .top-actions { display: flex; gap: 8px; }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--glass);
+    color: rgba(255, 255, 255, 0.82);
+    cursor: pointer;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: background 0.2s ease, color 0.2s ease, transform 0.18s ease;
+  }
+
+  .icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .icon-btn:active { transform: scale(0.96); }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  .icon-collapse { display: none; }
+  body.is-fullscreen .icon-expand { display: none; }
+  body.is-fullscreen .icon-collapse { display: block; }
+
+  .lock {
+    position: relative;
+    z-index: 3;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 104px 24px 136px;
+    text-align: center;
+  }
+
+  .clock {
+    font-size: clamp(84px, 16vw, 176px);
+    font-weight: 200;
+    line-height: 0.9;
+    letter-spacing: -0.055em;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 18px 60px rgba(0, 0, 0, 0.28);
+    user-select: none;
+    animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .date {
+    margin-top: 18px;
+    font-size: clamp(16px, 2.2vw, 24px);
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    color: rgba(245, 247, 255, 0.86);
+    text-shadow: 0 2px 20px rgba(0, 0, 0, 0.25);
+    animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.08s both;
+  }
+
+  .user {
+    margin-top: clamp(38px, 7vh, 72px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.16s both;
+  }
+
+  .avatar {
+    width: 92px;
+    height: 92px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    border-radius: 50%;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.08));
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    font-size: 34px;
+    font-weight: 500;
+    color: #fff;
+    user-select: none;
+  }
+
+  .user-name {
+    margin-top: 14px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 13px;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+  }
+
+  .status svg { width: 13px; height: 13px; opacity: 0.8; }
+
+  .signin {
+    margin-top: 20px;
+    padding: 11px 30px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    background: rgba(245, 247, 255, 0.94);
+    color: #0a1224;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+    transition: transform 0.18s ease, background 0.18s ease;
+  }
+
+  .signin:hover { background: #fff; transform: translateY(-1px); }
+  .signin:active { transform: translateY(0); }
+
+  .hint {
+    margin-top: 10px;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    color: rgba(245, 247, 255, 0.5);
+  }
+
+  .signin[hidden],
+  .code-panel[hidden] { display: none; }
+
+  .code-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .code-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .code-input {
+    width: 132px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 12px;
+    background: rgba(6, 12, 26, 0.42);
+    color: #fff;
+    font: inherit;
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: 0.28em;
+    text-align: center;
+    outline: none;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+
+  .code-input::placeholder {
+    color: rgba(245, 247, 255, 0.42);
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+  }
+
+  .code-input:focus {
+    border-color: rgba(157, 188, 255, 0.9);
+    background: rgba(6, 12, 26, 0.6);
+  }
+
+  .code-input[aria-invalid="true"] {
+    border-color: rgba(255, 138, 122, 0.9);
+  }
+
+  .code-submit {
+    padding: 11px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    background: rgba(245, 247, 255, 0.94);
+    color: #0a1224;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.18s ease, background 0.18s ease;
+  }
+
+  .code-submit:hover { background: #fff; transform: translateY(-1px); }
+  .code-submit:active { transform: translateY(0); }
+
+  .code-error {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #ffb4a8;
+  }
+
+  .code-panel .hint { margin-top: 0; }
+
+  .shake { animation: shake 0.32s ease; }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
+
+  .lockout-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    max-width: 320px;
+    margin-top: 20px;
+    padding: 16px 18px;
+    border: 1px solid rgba(255, 138, 122, 0.24);
+    border-radius: 18px;
+    background: rgba(38, 14, 22, 0.35);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    animation: rise 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .lockout-panel[hidden] { display: none; }
+
+  .lockout-icon {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 138, 122, 0.3);
+    border-radius: 12px;
+    background: rgba(255, 138, 122, 0.1);
+    color: #ffb4a8;
+  }
+
+  .lockout-icon svg { width: 19px; height: 19px; }
+
+  .lockout-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    color: #ffd0c8;
+  }
+
+  .lockout-text {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+    color: var(--muted);
+  }
+
+  .lockout-text strong { color: var(--ink); font-weight: 600; }
+
+  .lockout-hint {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.4;
+    text-align: center;
+    color: var(--faint);
+  }
+
+  body.is-lockout .avatar {
+    border-color: rgba(255, 138, 122, 0.55);
+    box-shadow:
+      0 0 0 6px rgba(255, 138, 122, 0.06),
+      0 18px 50px rgba(0, 0, 0, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+
+  body.is-lockout .status { color: rgba(255, 180, 168, 0.92); }
+
+  .footer {
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 26px 22px;
+  }
+
+  .tray {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .tray svg { width: 18px; height: 18px; opacity: 0.85; }
+
+  .footer-note {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    text-align: center;
+    color: rgba(245, 247, 255, 0.46);
+  }
+
+  .note-short { display: none; }
+
+  .controls {
+    justify-self: end;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .pill-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+  .pill-btn svg { width: 15px; height: 15px; }
+
+  body.hide-cursor,
+  body.hide-cursor * { cursor: none; }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .modal,
+  .endscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(2, 7, 18, 0.62);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  .modal[hidden],
+  .endscreen[hidden] { display: none; }
+
+  .modal-card,
+  .endscreen-card {
+    width: min(520px, 100%);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: linear-gradient(180deg, rgba(22, 32, 56, 0.96), rgba(10, 18, 34, 0.96));
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+  }
+
+  .modal-card { padding: 28px 28px 24px; }
+
+  .modal-card h2,
+  .endscreen-card h2 {
+    margin: 0 0 12px;
+    font-size: 23px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .modal-card p,
+  .endscreen-card p {
+    margin: 0 0 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .modal-card strong { color: var(--ink); font-weight: 600; }
+
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 20px;
+  }
+
+  .btn-primary,
+  .btn-ghost {
+    padding: 11px 20px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.18s ease;
+  }
+
+  .btn-primary { background: #f4f7ff; color: #0a1224; }
+  .btn-primary:hover { background: #fff; transform: translateY(-1px); }
+
+  .btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); }
+
+  .endscreen {
+    z-index: 30;
+    background:
+      radial-gradient(80% 80% at 50% 0%, rgba(47, 107, 255, 0.18), transparent 60%),
+      rgba(3, 8, 18, 0.94);
+  }
+
+  .endscreen-card {
+    padding: 34px 30px 28px;
+    text-align: center;
+  }
+
+  .endscreen-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 18px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(122, 162, 255, 0.28);
+    border-radius: 20px;
+    background: rgba(122, 162, 255, 0.12);
+    color: #b9ccff;
+  }
+
+  .endscreen-icon svg { width: 28px; height: 28px; }
+
+  .endscreen-actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 22px;
+  }
+
+  .fineprint {
+    margin-top: 18px !important;
+    margin-bottom: 0 !important;
+    font-size: 12px !important;
+    color: var(--faint) !important;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 92px;
+    z-index: 25;
+    max-width: min(90vw, 520px);
+    padding: 10px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(7, 13, 27, 0.9);
+    color: rgba(245, 247, 255, 0.9);
+    font-size: 12.5px;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 8px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 720px) {
+    .topbar { padding: 16px; }
+    .demo-badge { padding: 7px 10px; font-size: 10px; }
+    .lock { padding: 96px 20px 150px; }
+    .footer {
+      grid-template-columns: 1fr;
+      justify-items: center;
+      gap: 10px;
+      padding: 14px 16px 18px;
+    }
+    .tray { display: none; }
+    .controls { justify-self: center; justify-content: center; }
+    .footer-note { order: 2; }
+    .note-full { display: none; }
+    .note-short { display: inline; }
+    .toast { bottom: 110px; }
+  }
+
+  @media (max-height: 720px) {
+    .lock { padding: 84px 20px 120px; }
+    .clock { font-size: clamp(64px, 13vw, 120px); }
+    .user { margin-top: 28px; }
+    .avatar { width: 72px; height: 72px; font-size: 28px; }
+    .signin { margin-top: 14px; }
+  }
+
+  @media (max-height: 640px) {
+    .lock { padding: 70px 20px 96px; }
+    .user { margin-top: 14px; }
+    .avatar { width: 60px; height: 60px; font-size: 24px; }
+    .user-name { margin-top: 10px; font-size: 18px; }
+    .hint,
+    .footer-note { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  .screen[hidden]{display:none}
+  .desktop{position:fixed;inset:0;z-index:5;overflow:hidden;color:#f6f2f7;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:radial-gradient(70% 80% at 18% 12%,rgba(239,94,47,.34),transparent 60%),radial-gradient(80% 90% at 82% 18%,rgba(126,43,128,.48),transparent 64%),radial-gradient(70% 70% at 60% 100%,rgba(49,46,129,.4),transparent 60%),linear-gradient(135deg,#160c20 0%,#25102e 42%,#111321 100%);animation:desktop-in .55s cubic-bezier(.2,.7,.2,1) both;--d-accent:#e95420;--d-accent-2:#ff9b73;--d-line:rgba(255,255,255,.1);--d-muted:rgba(244,242,247,.55);--d-surface:rgba(20,19,28,.92)}
+  .desktop[hidden]{display:none}
+  .desktop[data-wallpaper="2"]{background:radial-gradient(70% 80% at 14% 10%,rgba(20,184,166,.28),transparent 58%),radial-gradient(80% 90% at 84% 20%,rgba(37,99,235,.42),transparent 64%),radial-gradient(70% 70% at 55% 100%,rgba(15,118,110,.34),transparent 60%),linear-gradient(135deg,#07131c 0%,#0b2130 44%,#101322 100%)}
+  .desktop[data-wallpaper="3"]{background:radial-gradient(70% 80% at 16% 14%,rgba(251,146,60,.4),transparent 58%),radial-gradient(80% 90% at 84% 18%,rgba(190,24,93,.38),transparent 64%),radial-gradient(70% 70% at 58% 100%,rgba(88,28,135,.42),transparent 60%),linear-gradient(135deg,#1d0d16 0%,#2a101f 44%,#130d1c 100%)}
+  .desktop button{font:inherit}
+  @keyframes desktop-in{from{opacity:0;transform:scale(1.01)}to{opacity:1;transform:none}}
+  .desktop-wallpaper{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+  .d-orb{position:absolute;border-radius:50%;filter:blur(90px);opacity:.5}
+  .d-orb-a{width:52vmax;height:52vmax;left:-16vmax;top:-18vmax;background:radial-gradient(circle,#7c3aed,transparent 66%)}
+  .d-orb-b{width:46vmax;height:46vmax;right:-14vmax;top:-10vmax;background:radial-gradient(circle,#e95420,transparent 64%);opacity:.32}
+  .d-orb-c{width:54vmax;height:54vmax;right:4vmax;bottom:-30vmax;background:radial-gradient(circle,#2563eb,transparent 64%);opacity:.34}
+  .d-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(70% 70% at 50% 45%,#000 30%,transparent 78%);-webkit-mask-image:radial-gradient(70% 70% at 50% 45%,#000 30%,transparent 78%);opacity:.4}
+  .os-topbar{position:fixed;inset:0 0 auto 0;height:36px;z-index:50;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:0 10px;background:rgba(9,9,13,.86);border-bottom:1px solid rgba(255,255,255,.06);box-shadow:0 1px 0 rgba(0,0,0,.35);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);font-size:12.5px;color:rgba(255,255,255,.86)}
+  .os-left{justify-self:start;min-width:0}
+  .os-right{justify-self:end;display:flex;align-items:center;gap:2px}
+  .os-activities{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+  .os-activities:hover,.os-clock:hover,.os-icon:hover{background:rgba(255,255,255,.08)}
+  .os-activities svg{width:16px;height:16px;flex:0 0 auto}
+  .os-clock{height:28px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:inherit;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
+  .demo-chip{font-size:9px;letter-spacing:.14em;padding:4px 7px;border:1px solid rgba(255,255,255,.14);border-radius:999px;color:rgba(255,255,255,.5)}
+  .os-icon{width:30px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
+  .os-icon svg{width:16px;height:16px}
+  .os-icon.is-off{opacity:.38}
+  .os-icon.is-muted{opacity:.42}
+  .os-power{border-radius:8px}
+  .windows-layer{position:fixed;inset:36px 0 0 0;z-index:10;pointer-events:none}
+  .app-window{position:absolute;display:flex;flex-direction:column;width:min(860px,calc(100vw - 160px));height:min(560px,calc(100dvh - 120px));border:1px solid rgba(255,255,255,.14);border-radius:16px;background:var(--d-surface);box-shadow:0 30px 90px rgba(0,0,0,.62);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);overflow:hidden;pointer-events:auto;animation:window-in .2s ease both}
+  .app-window[hidden]{display:none}
+  .app-window.is-focused{border-color:rgba(255,255,255,.22);box-shadow:0 34px 100px rgba(0,0,0,.72)}
+  .app-window.is-maximized{left:84px!important;top:10px!important;width:calc(100vw - 100px)!important;height:calc(100dvh - 56px)!important;border-radius:12px}
+  @keyframes window-in{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
+  .win-titlebar{flex:0 0 40px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 7px 0 13px;background:rgba(255,255,255,.035);border-bottom:1px solid rgba(255,255,255,.08);cursor:grab;user-select:none;touch-action:none}
+  .win-titlebar:active{cursor:grabbing}
+  .win-app{display:flex;align-items:center;gap:8px;min-width:0;font-size:12.5px;font-weight:600;color:rgba(255,255,255,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .win-dot{width:8px;height:8px;border-radius:50%;background:var(--d-accent);box-shadow:0 0 0 4px rgba(233,84,32,.12);flex:0 0 auto}
+  .win-controls{display:flex;gap:2px;flex:0 0 auto}
+  .win-controls button{width:30px;height:28px;border:0;border-radius:8px;background:transparent;color:rgba(255,255,255,.58);display:grid;place-items:center;cursor:pointer}
+  .win-controls button:hover{background:rgba(255,255,255,.1);color:#fff}
+  .win-controls button[data-win-action="close"]:hover{background:#c0392b;color:#fff}
+  .win-controls svg{width:13px;height:13px}
+  .files-layout{flex:1;display:grid;grid-template-columns:184px 1fr;min-height:0}
+  .files-sidebar{padding:10px 8px;border-right:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:2px;overflow:auto}
+  .files-place{text-align:left;border:0;border-radius:8px;padding:8px 10px;background:transparent;color:rgba(255,255,255,.68);font-size:12.5px;cursor:pointer}
+  .files-place:hover{background:rgba(255,255,255,.06);color:#fff}
+  .files-place.active{background:rgba(233,84,32,.14);color:var(--d-accent-2)}
+  .files-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .files-toolbar{display:flex;align-items:center;gap:3px;padding:7px 9px;border-bottom:1px solid rgba(255,255,255,.08);min-height:42px}
+  .files-toolbar button{width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:rgba(255,255,255,.62);font-size:15px;cursor:pointer;flex:0 0 auto}
+  .files-toolbar button:hover{background:rgba(255,255,255,.08);color:#fff}
+  .files-toolbar button:disabled{opacity:.28;cursor:default}
+  .files-breadcrumb{display:flex;align-items:center;gap:1px;margin-left:5px;overflow:hidden;white-space:nowrap;font-size:11.5px;color:rgba(255,255,255,.56);flex:1;min-width:0}
+  .files-breadcrumb button{border:0;background:transparent;color:inherit;font:inherit;padding:3px 5px;border-radius:5px;cursor:pointer;max-width:none;overflow:visible;text-overflow:clip;flex:0 0 auto}
+  .files-breadcrumb button:hover{background:rgba(255,255,255,.08);color:#fff}
+  .files-breadcrumb i{font-style:normal;opacity:.9;font-size:12px;font-weight:700;color:rgba(255,255,255,.5);padding:0 1px;flex:0 0 auto}
+  .files-head,.file-row{display:grid;grid-template-columns:1fr 86px 104px;gap:8px;align-items:center}
+  .files-head{padding:7px 15px;border-bottom:1px solid rgba(255,255,255,.07);font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:rgba(255,255,255,.36)}
+  .files-list{flex:1;overflow:auto;padding:4px 6px}
+  .file-row{width:100%;border:0;border-radius:8px;padding:7px 9px;background:transparent;color:rgba(255,255,255,.78);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+  .file-row:hover{background:rgba(255,255,255,.06)}
+  .file-row.is-selected{background:rgba(233,84,32,.13)}
+  .file-name{display:flex;align-items:center;gap:9px;min-width:0}
+  .file-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .file-icon{width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border-radius:6px}
+  .file-icon svg{width:15px;height:15px}
+  .file-icon.folder{background:rgba(233,84,32,.14);color:#ff9b73}
+  .file-icon.text{background:rgba(96,165,250,.12);color:#93c5fd}
+  .file-icon.image{background:rgba(52,211,153,.12);color:#6ee7b7}
+  .file-icon.audio{background:rgba(192,132,252,.12);color:#d8b4fe}
+  .file-icon.disk{background:rgba(250,204,21,.1);color:#fde047}
+  .file-size,.file-date{font-size:11.5px;color:rgba(255,255,255,.38);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .files-preview{flex:0 0 142px;border-top:1px solid rgba(255,255,255,.08);padding:9px 14px;overflow:auto;background:rgba(0,0,0,.16)}
+  .files-preview[hidden]{display:none}
+  .files-preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px;font-size:12px;font-weight:600;color:rgba(255,255,255,.82)}
+  .files-preview-head button{border:0;background:transparent;color:rgba(255,255,255,.5);font-size:16px;cursor:pointer;line-height:1}
+  .files-preview-body{font-size:11.5px;line-height:1.55;color:rgba(255,255,255,.56);white-space:pre-wrap}
+  .browser-chrome{flex:0 0 auto;background:rgba(11,12,18,.92);border-bottom:1px solid rgba(255,255,255,.08)}
+  .browser-tabbar{display:flex;align-items:center;gap:5px;padding:6px 8px 0}
+  .browser-tab{display:flex;align-items:center;gap:7px;width:min(250px,60vw);height:30px;padding:0 10px;border-radius:8px 8px 0 0;background:rgba(255,255,255,.07);font-size:11.5px;color:rgba(255,255,255,.72)}
+  .browser-tab span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .browser-favicon{width:15px;height:15px;border-radius:4px;background:var(--d-accent);color:#fff;display:grid;place-items:center;font-size:8px;font-weight:800;flex:0 0 auto}
+  .browser-plus{width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:rgba(255,255,255,.6);font-size:17px;cursor:pointer}
+  .browser-plus:hover{background:rgba(255,255,255,.08);color:#fff}
+  .browser-offline{margin-left:auto;padding-bottom:6px;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.3);white-space:nowrap}
+  .browser-toolbar{display:flex;align-items:center;gap:3px;padding:6px 8px}
+  .browser-toolbar>button{width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:rgba(255,255,255,.62);font-size:15px;cursor:pointer;flex:0 0 auto}
+  .browser-toolbar>button:hover{background:rgba(255,255,255,.08);color:#fff}
+  .browser-toolbar>button:disabled{opacity:.25;cursor:default}
+  .browser-address-form{flex:1;min-width:0}
+  .browser-address{width:100%;height:30px;padding:0 12px;border:1px solid rgba(255,255,255,.1);border-radius:999px;background:rgba(0,0,0,.28);color:rgba(255,255,255,.82);font:inherit;font-size:11.5px;outline:none}
+  .browser-address:focus{border-color:rgba(233,84,32,.65);background:rgba(0,0,0,.42)}
+  .browser-page-wrap{flex:1;overflow:auto;overflow-x:hidden;background:#f6f1e9;color-scheme:light}
+  .browser-page{min-height:100%}
+  .web-page{max-width:860px;margin:0 auto;padding:34px 30px 44px;color:#1b1916;font-family:"Segoe UI",system-ui,Arial,sans-serif}
+  .web-brand{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;color:#a33d18;letter-spacing:.02em}
+  .web-brand-mark{width:25px;height:25px;border-radius:8px;background:#e95420;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:800}
+  .web-hero h1{font-size:clamp(28px,4vw,44px);line-height:1.05;letter-spacing:-.03em;margin:28px 0 10px;color:#171411;overflow-wrap:break-word}
+  .web-hero p{font-size:14.5px;line-height:1.65;color:#5e574f;max-width:62ch;margin:0 0 20px}
+  .web-search{display:flex;gap:8px;max-width:560px}
+  .web-search input{flex:1;min-width:0;height:42px;padding:0 14px;border:1px solid #d8d0c5;border-radius:10px;background:#fff;color:#1b1916;font:inherit;font-size:13.5px;outline:none}
+  .web-search input:focus{border-color:#e95420;box-shadow:0 0 0 3px rgba(233,84,32,.12)}
+  .web-search button{height:42px;padding:0 18px;border:0;border-radius:10px;background:#e95420;color:#fff;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+  .web-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:24px}
+  .web-link{text-align:left;border:1px solid #ded7cd;border-radius:12px;padding:13px;background:#fff;color:#1b1916;font:inherit;cursor:pointer;transition:border-color .2s,transform .2s}
+  .web-link:hover{border-color:#e95420;transform:translateY(-1px)}
+  .web-link strong{display:block;font-size:12.5px;margin-bottom:3px}
+  .web-link span{font-size:11.5px;color:#6b6259}
+  .web-article{max-width:760px}
+  .web-article h1{font-size:clamp(26px,3.4vw,36px);line-height:1.12;letter-spacing:-.02em;margin:18px 0 12px;color:#171411}
+  .web-article h2{font-size:17px;margin:24px 0 8px;color:#241f1a}
+  .web-article p,.web-article li{font-size:13.5px;line-height:1.68;color:#4e4841}
+  .web-article ul{margin:0 0 12px 18px;padding:0}
+  .web-code{margin:14px 0;background:#201d1a;color:#f4efe8;border-radius:10px;padding:13px 15px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.65;overflow:auto;white-space:pre}
+  .web-results{display:flex;flex-direction:column;gap:13px;margin-top:18px}
+  .web-result{border-bottom:1px solid #e5ddd2;padding-bottom:13px}
+  .web-result h2{font-size:16px;margin:0 0 3px;color:#8a3b1c}
+  .web-result span{font-size:11px;color:#8a8278}
+  .web-result p{font-size:12.5px;line-height:1.55;color:#5e574f;margin:4px 0 0}
+  .web-offline{max-width:520px;margin:56px auto;text-align:center}
+  .web-big{font-size:42px;margin-bottom:10px}
+  .web-offline h1{font-size:23px;margin:0 0 8px;color:#171411}
+  .web-offline p{font-size:13.5px;line-height:1.65;color:#5e574f}
+  .calc-window{width:360px;height:520px}
+  .calc-body{flex:1;display:flex;flex-direction:column;gap:11px;padding:13px}
+  .calc-display{flex:0 0 108px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;padding:11px 14px;border:1px solid rgba(255,255,255,.06);border-radius:12px;background:rgba(0,0,0,.28);overflow:hidden}
+  .calc-expression{min-height:17px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:rgba(255,255,255,.38)}
+  .calc-result{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:37px;font-weight:300;line-height:1.12;letter-spacing:-.03em}
+  .calc-result.is-error{font-size:23px;color:#ff9b8a}
+  .calc-grid{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(5,1fr);gap:7px}
+  .calc-grid button{border:1px solid rgba(255,255,255,.06);border-radius:10px;background:rgba(255,255,255,.06);color:#f6f2f7;font-size:17px;cursor:pointer;transition:background .15s,transform .1s}
+  .calc-grid button:hover{background:rgba(255,255,255,.12)}
+  .calc-grid button:active{transform:scale(.97)}
+  .calc-fn{color:#ffb08f!important;background:rgba(233,84,32,.09)!important}
+  .calc-op{color:#ffb08f!important;background:rgba(233,84,32,.16)!important;font-size:19px!important}
+  .calc-equals{color:#fff!important;background:#e95420!important}
+  .calc-zero{grid-column:span 2}
+  .settings-window{width:800px;height:540px}
+  .settings-layout{flex:1;display:flex;min-height:0}
+  .settings-sidebar{flex:0 0 190px;padding:11px 8px;border-right:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:2px}
+  .settings-tab{text-align:left;border:0;border-radius:8px;padding:9px 11px;background:transparent;color:rgba(255,255,255,.64);font-size:12.5px;cursor:pointer}
+  .settings-tab:hover{background:rgba(255,255,255,.06);color:#fff}
+  .settings-tab.active{background:rgba(233,84,32,.14);color:var(--d-accent-2)}
+  .settings-content{flex:1;min-width:0;overflow:auto;padding:22px 24px 28px}
+  .settings-panel[hidden]{display:none}
+  .settings-panel h2{margin:0 0 3px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+  .settings-lead{margin:0 0 17px;font-size:12px;color:var(--d-muted)}
+  .wallpaper-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+  .wallpaper-choice{display:flex;flex-direction:column;gap:7px;padding:7px;border:1px solid rgba(255,255,255,.1);border-radius:11px;background:rgba(255,255,255,.03);color:var(--d-muted);font-size:10.5px;cursor:pointer;text-align:left}
+  .wallpaper-choice:hover{border-color:rgba(255,255,255,.22)}
+  .wallpaper-choice.active{border-color:var(--d-accent);box-shadow:0 0 0 2px rgba(233,84,32,.16);color:#fff}
+  .wp{display:block;height:76px;border-radius:7px}
+  .wp-1{background:radial-gradient(70% 90% at 18% 12%,#e95420,transparent 58%),radial-gradient(70% 80% at 82% 18%,#7e2b80,transparent 62%),linear-gradient(135deg,#24102e,#111321)}
+  .wp-2{background:radial-gradient(70% 90% at 14% 10%,#14b8a6,transparent 58%),radial-gradient(80% 90% at 84% 20%,#2563eb,transparent 64%),linear-gradient(135deg,#07131c,#101322)}
+  .wp-3{background:radial-gradient(70% 90% at 16% 14%,#fb923c,transparent 58%),radial-gradient(80% 90% at 84% 18%,#be185d,transparent 64%),linear-gradient(135deg,#2a101f,#130d1c)}
+  .settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 0;border-top:1px solid rgba(255,255,255,.08)}
+  .settings-row strong{display:block;font-size:12.5px;color:rgba(255,255,255,.82)}
+  .settings-row span{display:block;margin-top:2px;font-size:11px;color:var(--d-muted)}
+  .switch{width:42px;height:24px;padding:2px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(255,255,255,.12);cursor:pointer;flex:0 0 auto}
+  .switch span{display:block;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+  .switch.on{background:#e95420;border-color:#e95420}
+  .switch.on span{transform:translateX(18px)}
+  .net-list{display:flex;flex-direction:column;gap:6px;margin-top:9px}
+  .net-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid rgba(255,255,255,.09);border-radius:8px;background:transparent;color:rgba(255,255,255,.72);font-size:12px;cursor:pointer;text-align:left}
+  .net-item:hover{background:rgba(255,255,255,.05)}
+  .net-item.active{border-color:rgba(233,84,32,.4);background:rgba(233,84,32,.08);color:#fff}
+  .net-item i{font-style:normal;font-size:10px;color:var(--d-muted)}
+  #volumeRange{width:100%;margin-top:14px;accent-color:#e95420}
+  .about-card{display:flex;align-items:center;gap:13px;margin:15px 0;padding:15px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.035)}
+  .about-mark{width:46px;height:46px;border-radius:13px;background:var(--d-accent);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800}
+  .about-card strong{display:block;font-size:14px}
+  .about-card span{font-size:11px;color:var(--d-muted)}
+  .about-list{margin:0;display:flex;flex-direction:column;gap:7px}
+  .about-list div{display:flex;justify-content:space-between;gap:14px;padding-bottom:7px;border-bottom:1px solid rgba(255,255,255,.06);font-size:12px}
+  .about-list dt{color:var(--d-muted)}
+  .about-list dd{margin:0;color:rgba(255,255,255,.82);text-align:right}
+  .dock{position:fixed;left:11px;top:50%;z-index:50;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 6px;border:1px solid rgba(255,255,255,.12);border-radius:20px;background:rgba(15,14,21,.72);box-shadow:0 18px 50px rgba(0,0,0,.38);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);transform:translateY(-50%)}
+  .dock-btn{position:relative;width:42px;height:42px;border:0;border-radius:13px;background:transparent;color:rgba(255,255,255,.8);display:grid;place-items:center;cursor:pointer;transition:background .16s,color .16s,transform .16s}
+  .dock-btn:hover{background:rgba(255,255,255,.12);color:#fff;transform:translateY(-1px)}
+  .dock-btn svg{width:22px;height:22px}
+  .dock-btn.is-active{background:rgba(233,84,32,.18);color:#ffb08f}
+  .dock-dot{position:absolute;bottom:3px;width:3px;height:3px;border-radius:50%;background:var(--d-accent);opacity:0}
+  .dock-btn.is-active .dock-dot{opacity:1}
+  .dock-sep{width:24px;height:1px;margin:1px 0;background:rgba(255,255,255,.12)}
+  .app-launcher{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:rgba(5,6,11,.72);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+  .app-launcher[hidden]{display:none}
+  .launcher-panel{width:min(760px,100%);max-height:min(680px,88vh);overflow:auto;padding:24px;border:1px solid rgba(255,255,255,.13);border-radius:24px;background:rgba(19,19,27,.94);box-shadow:0 30px 100px rgba(0,0,0,.6)}
+  .launcher-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .launcher-head h2{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+  .launcher-head button{width:32px;height:32px;border:0;border-radius:8px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.66);font-size:18px;cursor:pointer}
+  .launcher-head button:hover{background:rgba(255,255,255,.12);color:#fff}
+  .launcher-search input{width:100%;height:40px;padding:0 13px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(0,0,0,.26);color:#fff;font:inherit;font-size:12.5px;outline:none}
+  .launcher-search input:focus{border-color:var(--d-accent)}
+  .launcher-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+  .launcher-app{display:flex;flex-direction:column;align-items:center;gap:7px;padding:15px 9px;border:1px solid transparent;border-radius:14px;background:transparent;color:#f6f2f7;cursor:pointer;text-align:center}
+  .launcher-app:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08)}
+  .launcher-app svg{width:28px;height:28px;color:#ff9b73}
+  .launcher-app span{font-size:12.5px;font-weight:600}
+  .launcher-app small{font-size:10px;color:var(--d-muted)}
+  .launcher-app[hidden]{display:none}
+  .launcher-empty{margin:22px 0 4px;text-align:center;font-size:12px;color:var(--d-muted)}
+  .power-menu{position:fixed;top:42px;right:9px;z-index:70;width:226px;padding:6px;border:1px solid rgba(255,255,255,.13);border-radius:12px;background:rgba(19,19,27,.97);box-shadow:0 18px 50px rgba(0,0,0,.55);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+  .power-menu[hidden]{display:none}
+  .power-menu button{width:100%;padding:9px 11px;border:0;border-radius:8px;background:transparent;color:rgba(255,255,255,.76);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+  .power-menu button:hover{background:rgba(255,255,255,.08);color:#fff}
+  .power-sep{height:1px;margin:4px 5px;background:rgba(255,255,255,.09)}
+  .desktop-toast{position:fixed;left:50%;top:auto;bottom:24px;z-index:80;max-width:90vw;padding:9px 15px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(10,11,17,.94);color:rgba(255,255,255,.86);font-size:12px;text-align:center;opacity:0;pointer-events:none;transform:translate(-50%,8px);transition:opacity .22s,transform .22s}
+  .desktop-toast.show{opacity:1;transform:translate(-50%,0)}
+  .endscreen{z-index:200}
+  @media (max-width:780px){
+    .os-topbar{padding:0 7px}
+    .os-activities span,.demo-chip{display:none}
+    .os-clock{padding:0 6px;font-size:11.5px}
+    .os-icon{width:27px}
+    .dock{left:50%;top:auto;bottom:9px;transform:translateX(-50%);flex-direction:row;padding:6px 9px;border-radius:18px;gap:5px}
+    .dock-btn{width:40px;height:40px}
+    .dock-sep{width:1px;height:24px;margin:0 2px}
+    .windows-layer{inset:36px 0 0 0}
+    .app-window,.app-window.is-maximized{left:8px!important;top:8px!important;width:calc(100vw - 16px)!important;height:calc(100dvh - 120px)!important;border-radius:14px}
+    .calc-window{width:auto;height:auto}
+    .settings-window{width:auto;height:auto}
+    .launcher-grid{grid-template-columns:repeat(2,1fr)}
+    .launcher-panel{padding:18px}
+    .desktop-toast{top:auto;bottom:80px}
+    .settings-layout{flex-direction:column}
+    .settings-sidebar{flex:0 0 auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid rgba(255,255,255,.08)}
+    .settings-tab{white-space:nowrap}
+    .settings-content{padding:16px}
+    .files-layout{grid-template-columns:1fr}
+    .files-sidebar{display:none}
+    .files-head,.file-row{grid-template-columns:1fr 72px}
+    .files-head span:last-child,.file-date{display:none}
+    .web-links{grid-template-columns:1fr}
+    .browser-toolbar{flex-wrap:wrap}
+    .browser-address-form{flex-basis:100%;order:10}
+    .win-titlebar{cursor:default}
+  }
+  @media (max-height:600px){
+    .app-window,.app-window.is-maximized{height:calc(100dvh - 108px)!important}
+    .desktop-toast{top:auto;bottom:74px}
+  }
+</style>
+</head>
+<body>
+  <div class="screen" id="lockScreen">
+    <h1 class="sr-only">Экран блокировки — визуальная имитация</h1>
+
+    <div class="wallpaper" aria-hidden="true">
+      <div class="orb orb-a"></div>
+      <div class="orb orb-b"></div>
+      <div class="orb orb-c"></div>
+      <div class="ribbon"></div>
+    </div>
+
+    <header class="topbar">
+      <div class="demo-badge" title="Визуальная имитация. Компьютер не блокируется.">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Демо · не блокирует</span>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="fullscreenBtn" type="button" title="На весь экран" aria-label="На весь экран">
+          <svg class="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3H3v5"/><path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M16 21h5v-5"/>
+          </svg>
+          <svg class="icon-collapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 8h5V3"/><path d="M21 8h-5V3"/><path d="M3 16h5v5"/><path d="M21 16h-5v5"/>
+          </svg>
+        </button>
+
+        <button class="icon-btn" id="infoBtn" type="button" title="Что это?" aria-label="Что это?">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 10.5v6"/>
+            <circle cx="12" cy="7.5" r="0.9" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="lock">
+      <div class="clock" id="clock" role="timer" aria-live="off">00:00</div>
+      <div class="date" id="date">Пятница, 27 ноября</div>
+
+      <div class="user">
+        <div class="avatar" aria-hidden="true">П</div>
+        <div class="user-name">Пользователь</div>
+        <div class="status">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="10" rx="2"/>
+            <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+          </svg>
+          <span id="statusText">Заблокировано</span>
+        </div>
+
+        <button class="signin" id="signinBtn" type="button">Войти</button>
+
+        <form class="code-panel" id="codeForm" hidden novalidate>
+          <div class="code-row">
+            <label class="sr-only" for="codeInput">Демо-код разблокировки</label>
+            <input class="code-input" id="codeInput" name="code" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="Код" aria-describedby="codeHint codeError">
+            <button class="code-submit" id="codeSubmit" type="submit">Разблокировать</button>
+          </div>
+          <p class="code-error" id="codeError" role="alert" hidden></p>
+          <p class="hint" id="codeHint">Демо-код: 1984</p>
+        </form>
+
+        <div class="lockout-panel" id="lockoutPanel" tabindex="-1" hidden>
+          <div class="lockout-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="10" width="14" height="10" rx="2"/>
+              <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+            </svg>
+          </div>
+          <p class="lockout-title" id="lockoutTitle">Слишком много попыток</p>
+          <p class="lockout-text">Демо-блокировка на <strong><span id="lockoutSeconds">30</span> с</strong>. Это не блокировка Windows.</p>
+          <p class="lockout-hint">Подождите или нажмите «Выйти из демо».</p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="tray" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M2.5 8.5a14 14 0 0 1 19 0"/>
+          <path d="M6 12a9 9 0 0 1 12 0"/>
+          <path d="M9.5 15.5a4.5 4.5 0 0 1 5 0"/>
+          <circle cx="12" cy="19" r="0.9" fill="currentColor" stroke="none"/>
+        </svg>
+
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9v6h4l5 4V5L8 9H4z"/>
+          <path d="M16 9.5a4 4 0 0 1 0 5"/>
+          <path d="M18.5 7a8 8 0 0 1 0 10"/>
+        </svg>
+
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="7" width="17" height="10" rx="2"/>
+          <path d="M21 10v4"/>
+          <rect x="4.5" y="9.5" width="8" height="5" rx="1" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+
+      <div class="footer-note">
+        <span class="note-full">Визуальная имитация · компьютер не заблокирован</span>
+        <span class="note-short">Это не блокировка</span>
+      </div>
+
+      <div class="controls">
+        <button class="pill-btn" id="fullscreenBtn2" type="button" title="На весь экран">
+          <svg class="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3H3v5"/><path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M16 21h5v-5"/>
+          </svg>
+          <svg class="icon-collapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 8h5V3"/><path d="M21 8h-5V3"/><path d="M3 16h5v5"/><path d="M21 16h-5v5"/>
+          </svg>
+          <span id="fullscreenLabel">На весь экран</span>
+        </button>
+
+        <button class="pill-btn" id="exitBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12"/><path d="M18 6L6 18"/>
+          </svg>
+          <span>Выйти из демо</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <div class="desktop" id="desktop" data-wallpaper="1" hidden>
+    <div class="desktop-wallpaper" aria-hidden="true">
+      <i class="d-orb d-orb-a"></i><i class="d-orb d-orb-b"></i><i class="d-orb d-orb-c"></i>
+      <span class="d-grid"></span>
+    </div>
+
+    <header class="os-topbar">
+      <div class="os-left">
+        <button class="os-activities" id="activitiesBtn" type="button" aria-expanded="false" aria-controls="appLauncher">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Приложения</span>
+        </button>
+      </div>
+      <button class="os-clock" id="osClock" type="button" title="Показать дату">18:37</button>
+      <div class="os-right">
+        <span class="demo-chip">DEMO</span>
+        <button class="os-icon" id="networkBtn" type="button" title="Сеть" aria-label="Сеть">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 8.5a14 14 0 0 1 19 0"/><path d="M6 12a9 9 0 0 1 12 0"/><path d="M9.5 15.5a4.5 4.5 0 0 1 5 0"/><circle cx="12" cy="19" r=".9" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button class="os-icon" id="soundBtn" type="button" title="Звук" aria-label="Звук">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9.5a4 4 0 0 1 0 5"/></svg>
+        </button>
+        <button class="os-icon os-power" id="powerBtn" type="button" title="Меню питания" aria-label="Меню питания" aria-expanded="false" aria-controls="powerMenu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="windows-layer" id="windowsLayer">
+      <section class="app-window" id="window-files" data-app="files" hidden>
+        <header class="win-titlebar">
+          <div class="win-app"><span class="win-dot"></span><span>Файлы</span></div>
+          <div class="win-controls">
+            <button data-win-action="minimize" type="button" title="Свернуть" aria-label="Свернуть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+            <button data-win-action="maximize" type="button" title="Развернуть" aria-label="Развернуть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg></button>
+            <button data-win-action="close" type="button" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+        </header>
+        <div class="files-layout">
+          <aside class="files-sidebar">
+            <button class="files-place active" type="button" data-path="/home/demo">Домашняя папка</button>
+            <button class="files-place" type="button" data-path="/home/demo/Документы">Документы</button>
+            <button class="files-place" type="button" data-path="/home/demo/Загрузки">Загрузки</button>
+            <button class="files-place" type="button" data-path="/home/demo/Изображения">Изображения</button>
+            <button class="files-place" type="button" data-path="/home/demo/Музыка">Музыка</button>
+          </aside>
+          <div class="files-main">
+            <div class="files-toolbar">
+              <button id="filesBack" type="button" title="Назад" aria-label="Назад">←</button>
+              <button id="filesForward" type="button" title="Вперёд" aria-label="Вперёд">→</button>
+              <button id="filesUp" type="button" title="На уровень выше" aria-label="На уровень выше">↑</button>
+              <div class="files-breadcrumb" id="filesBreadcrumb"></div>
+            </div>
+            <div class="files-head"><span>Имя</span><span>Размер</span><span>Изменён</span></div>
+            <div class="files-list" id="filesList"></div>
+            <div class="files-preview" id="filesPreview" hidden>
+              <div class="files-preview-head"><span id="filesPreviewName"></span><button id="filesPreviewClose" type="button" aria-label="Закрыть предпросмотр">×</button></div>
+              <div class="files-preview-body" id="filesPreviewBody"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="app-window" id="window-browser" data-app="browser" hidden>
+        <header class="win-titlebar">
+          <div class="win-app"><span class="win-dot"></span><span>Браузер</span></div>
+          <div class="win-controls">
+            <button data-win-action="minimize" type="button" title="Свернуть" aria-label="Свернуть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+            <button data-win-action="maximize" type="button" title="Развернуть" aria-label="Развернуть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg></button>
+            <button data-win-action="close" type="button" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+        </header>
+        <div class="browser-chrome">
+          <div class="browser-tabbar">
+            <div class="browser-tab"><span class="browser-favicon">L</span><span id="browserTabTitle">Новая вкладка</span></div>
+            <button class="browser-plus" id="browserNewTab" type="button" title="Новая вкладка" aria-label="Новая вкладка">+</button>
+            <span class="browser-offline">офлайн-демо</span>
+          </div>
+          <div class="browser-toolbar">
+            <button id="browserBack" type="button" title="Назад" aria-label="Назад">←</button>
+            <button id="browserForward" type="button" title="Вперёд" aria-label="Вперёд">→</button>
+            <button id="browserReload" type="button" title="Обновить" aria-label="Обновить">⟳</button>
+            <button id="browserHome" type="button" title="Домашняя страница" aria-label="Домашняя страница">⌂</button>
+            <form class="browser-address-form" id="browserForm">
+              <input class="browser-address" id="browserAddress" type="text" autocomplete="off" spellcheck="false" aria-label="Адрес или поисковый запрос" value="demo://start">
+            </form>
+            <button id="browserStar" type="button" title="В закладки" aria-label="В закладки">☆</button>
+          </div>
+        </div>
+        <div class="browser-page-wrap"><div class="browser-page" id="browserPage"></div></div>
+      </section>
+
+      <section class="app-window calc-window" id="window-calculator" data-app="calculator" hidden>
+        <header class="win-titlebar">
+          <div class="win-app"><span class="win-dot"></span><span>Калькулятор</span></div>
+          <div class="win-controls">
+            <button data-win-action="minimize" type="button" title="Свернуть" aria-label="Свернуть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+            <button data-win-action="maximize" type="button" title="Развернуть" aria-label="Развернуть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg></button>
+            <button data-win-action="close" type="button" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+        </header>
+        <div class="calc-body">
+          <div class="calc-display"><div class="calc-expression" id="calcExpression"></div><div class="calc-result" id="calcResult">0</div></div>
+          <div class="calc-grid">
+            <button class="calc-fn" type="button" data-calc="clear">C</button>
+            <button class="calc-fn" type="button" data-calc="sign">±</button>
+            <button class="calc-fn" type="button" data-calc="percent">%</button>
+            <button class="calc-op" type="button" data-calc="op" data-op="÷">÷</button>
+            <button type="button" data-calc="digit" data-digit="7">7</button><button type="button" data-calc="digit" data-digit="8">8</button><button type="button" data-calc="digit" data-digit="9">9</button><button class="calc-op" type="button" data-calc="op" data-op="×">×</button>
+            <button type="button" data-calc="digit" data-digit="4">4</button><button type="button" data-calc="digit" data-digit="5">5</button><button type="button" data-calc="digit" data-digit="6">6</button><button class="calc-op" type="button" data-calc="op" data-op="−">−</button>
+            <button type="button" data-calc="digit" data-digit="1">1</button><button type="button" data-calc="digit" data-digit="2">2</button><button type="button" data-calc="digit" data-digit="3">3</button><button class="calc-op" type="button" data-calc="op" data-op="+">+</button>
+            <button class="calc-zero" type="button" data-calc="digit" data-digit="0">0</button><button type="button" data-calc="dot">.</button><button class="calc-equals" type="button" data-calc="equals">=</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="app-window settings-window" id="window-settings" data-app="settings" hidden>
+        <header class="win-titlebar">
+          <div class="win-app"><span class="win-dot"></span><span>Настройки</span></div>
+          <div class="win-controls">
+            <button data-win-action="minimize" type="button" title="Свернуть" aria-label="Свернуть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+            <button data-win-action="maximize" type="button" title="Развернуть" aria-label="Развернуть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg></button>
+            <button data-win-action="close" type="button" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+        </header>
+        <div class="settings-layout">
+          <aside class="settings-sidebar">
+            <button class="settings-tab active" type="button" data-settings-tab="appearance">Внешний вид</button>
+            <button class="settings-tab" type="button" data-settings-tab="network">Сеть</button>
+            <button class="settings-tab" type="button" data-settings-tab="sound">Звук</button>
+            <button class="settings-tab" type="button" data-settings-tab="about">О системе</button>
+          </aside>
+          <div class="settings-content">
+            <section class="settings-panel" data-panel="appearance">
+              <h2>Внешний вид</h2>
+              <p class="settings-lead">Выберите обои рабочего стола.</p>
+              <div class="wallpaper-grid">
+                <button class="wallpaper-choice active" type="button" data-wallpaper-choice="1"><span class="wp wp-1"></span><span>Сумерки</span></button>
+                <button class="wallpaper-choice" type="button" data-wallpaper-choice="2"><span class="wp wp-2"></span><span>Океан</span></button>
+                <button class="wallpaper-choice" type="button" data-wallpaper-choice="3"><span class="wp wp-3"></span><span>Закат</span></button>
+              </div>
+              <div class="settings-row"><div><strong>Тёмная панель</strong><span>Верхняя панель и док</span></div><span class="switch on" aria-hidden="true"><span></span></span></div>
+            </section>
+            <section class="settings-panel" data-panel="network" hidden>
+              <h2>Сеть</h2>
+              <p class="settings-lead">Демонстрационные настройки подключения.</p>
+              <div class="settings-row"><div><strong>Wi-Fi</strong><span id="wifiStatus">Подключено к DemoNet</span></div><button class="switch on" id="wifiToggle" type="button" role="switch" aria-checked="true" aria-label="Wi-Fi"><span></span></button></div>
+              <div class="net-list" id="netList">
+                <button class="net-item active" type="button">DemoNet <i>подключено</i></button>
+                <button class="net-item" type="button">Linux-Guest <i>открытая</i></button>
+                <button class="net-item" type="button">Home_5G <i>защищена</i></button>
+              </div>
+            </section>
+            <section class="settings-panel" data-panel="sound" hidden>
+              <h2>Звук</h2>
+              <p class="settings-lead">Громкость демо-системы.</p>
+              <div class="settings-row"><div><strong>Громкость</strong><span id="volumeLabel">60%</span></div><button class="switch on" id="muteToggle" type="button" role="switch" aria-checked="true" aria-label="Звук"><span></span></button></div>
+              <input id="volumeRange" type="range" min="0" max="100" value="60" aria-label="Громкость">
+            </section>
+            <section class="settings-panel" data-panel="about" hidden>
+              <h2>О системе</h2>
+              <p class="settings-lead">Информация о демонстрационной оболочке.</p>
+              <div class="about-card"><div class="about-mark">L</div><div><strong>Linux Demo 1.0</strong><span>Визуальная имитация рабочего стола</span></div></div>
+              <dl class="about-list">
+                <div><dt>Оболочка</dt><dd>GNOME-подобная</dd></div>
+                <div><dt>Ядро</dt><dd>demo 6.8</dd></div>
+                <div><dt>Браузер</dt><dd>Linux Demo Browser</dd></div>
+                <div><dt>Статус</dt><dd>Демо, не настоящая ОС</dd></div>
+              </dl>
+            </section>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="dock" aria-label="Панель приложений">
+      <button class="dock-btn" type="button" data-open-app="files" title="Файлы" aria-label="Файлы">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="dock-dot"></span>
+      </button>
+      <button class="dock-btn" type="button" data-open-app="browser" title="Браузер" aria-label="Браузер">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/></svg><span class="dock-dot"></span>
+      </button>
+      <button class="dock-btn" type="button" data-open-app="calculator" title="Калькулятор" aria-label="Калькулятор">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2"/><rect x="7" y="5.5" width="10" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/></svg><span class="dock-dot"></span>
+      </button>
+      <button class="dock-btn" type="button" data-open-app="settings" title="Настройки" aria-label="Настройки">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span class="dock-dot"></span>
+      </button>
+      <span class="dock-sep"></span>
+      <button class="dock-btn" id="dockLauncher" type="button" title="Все приложения" aria-label="Все приложения">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg>
+      </button>
+    </aside>
+
+    <div class="app-launcher" id="appLauncher" hidden>
+      <div class="launcher-panel" role="dialog" aria-modal="true" aria-labelledby="launcherTitle">
+        <div class="launcher-head"><h2 id="launcherTitle">Приложения</h2><button id="launcherClose" type="button" aria-label="Закрыть">×</button></div>
+        <label class="launcher-search"><span class="sr-only">Поиск приложений</span><input id="launcherSearch" type="search" placeholder="Поиск приложений" autocomplete="off"></label>
+        <div class="launcher-grid" id="launcherGrid">
+          <button class="launcher-app" type="button" data-open-app="files" data-name="файлы проводник"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Файлы</span><small>Проводник</small></button>
+          <button class="launcher-app" type="button" data-open-app="browser" data-name="браузер интернет"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/></svg><span>Браузер</span><small>Офлайн-демо</small></button>
+          <button class="launcher-app" type="button" data-open-app="calculator" data-name="калькулятор счёт"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2"/><rect x="7" y="5.5" width="10" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/></svg><span>Калькулятор</span><small>Считать</small></button>
+          <button class="launcher-app" type="button" data-open-app="settings" data-name="настройки параметры"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>Настройки</span><small>Система</small></button>
+        </div>
+        <p class="launcher-empty" id="launcherEmpty" hidden>Ничего не найдено</p>
+      </div>
+    </div>
+
+    <div class="power-menu" id="powerMenu" hidden>
+      <button type="button" data-power-action="lock">Заблокировать экран</button>
+      <button type="button" data-power-action="settings">Настройки</button>
+      <div class="power-sep"></div>
+      <button type="button" data-power-action="end">Завершить демо</button>
+    </div>
+
+    <div class="desktop-toast" id="desktopToast" role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="modal" id="infoModal" role="dialog" aria-modal="true" aria-labelledby="infoTitle" hidden>
+    <div class="modal-card">
+      <h2 id="infoTitle">Это визуальная имитация</h2>
+      <p>Страница показывает, как может выглядеть экран блокировки. Она не блокирует компьютер, не перехватывает клавиатуру и не запрашивает пароль.</p>
+      <p>Код <strong>1984</strong> — фиксированный демо-код. Он не связан с учётной записью Windows.</p>
+      <p>После трёх неверных кодов включается демонстрационная пауза на 30 секунд. Это тоже только визуальный эффект.</p>
+      <p>Демо завершается кнопкой «Выйти из демо». В полноэкранном режиме также работает Esc.</p>
+      <p>Настоящая блокировка Windows — <strong>Win+L</strong>.</p>
+
+      <div class="modal-actions">
+        <button class="btn-ghost" id="infoExit" type="button">Выйти из демо</button>
+        <button class="btn-primary" id="closeInfo" type="button">Понятно</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="endscreen" id="endScreen" hidden>
+    <div class="endscreen-card">
+      <div class="endscreen-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="10" width="14" height="10" rx="2"/>
+          <path d="M8 10V7a4 4 0 0 1 7.5-2"/>
+        </svg>
+      </div>
+
+      <h2 id="endTitle">Демо завершено</h2>
+      <p id="endText">Компьютер не был заблокирован, пароль не запрашивался. Это была только визуальная имитация.</p>
+
+      <div class="endscreen-actions">
+        <button class="btn-primary" id="restartBtn" type="button">Запустить снова</button>
+      </div>
+
+      <p class="fineprint">Вкладку можно закрыть.</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const clockEl = document.getElementById("clock");
+      const dateEl = document.getElementById("date");
+      const toastEl = document.getElementById("toast");
+      const infoModal = document.getElementById("infoModal");
+      const endScreen = document.getElementById("endScreen");
+      const infoBtn = document.getElementById("infoBtn");
+      const closeInfoBtn = document.getElementById("closeInfo");
+      const infoExitBtn = document.getElementById("infoExit");
+      const signinBtn = document.getElementById("signinBtn");
+      const codeForm = document.getElementById("codeForm");
+      const codeInput = document.getElementById("codeInput");
+      const codeError = document.getElementById("codeError");
+      const lockoutPanel = document.getElementById("lockoutPanel");
+      const lockoutSeconds = document.getElementById("lockoutSeconds");
+      const statusText = document.getElementById("statusText");
+      const exitBtn = document.getElementById("exitBtn");
+      const restartBtn = document.getElementById("restartBtn");
+      const endTitle = document.getElementById("endTitle");
+      const endText = document.getElementById("endText");
+      const lockScreen = document.getElementById("lockScreen");
+      const desktop = document.getElementById("desktop");
+      const fullscreenBtn = document.getElementById("fullscreenBtn");
+      const fullscreenBtn2 = document.getElementById("fullscreenBtn2");
+      const fullscreenLabel = document.getElementById("fullscreenLabel");
+
+      const MAX_ATTEMPTS = 3;
+      const LOCKOUT_SECONDS = 30;
+      let attemptsLeft = MAX_ATTEMPTS;
+      let lockoutTimer = null;
+
+      const timeFmt = new Intl.DateTimeFormat("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+
+      const dateFmt = new Intl.DateTimeFormat("ru-RU", {
+        weekday: "long",
+        day: "numeric",
+        month: "long"
+      });
+
+      function updateClock() {
+        const now = new Date();
+        clockEl.textContent = timeFmt.format(now);
+        const text = dateFmt.format(now);
+        dateEl.textContent = text.charAt(0).toUpperCase() + text.slice(1);
+      }
+
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      let toastTimer;
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove("show");
+        }, 3400);
+      }
+
+      function clearLockoutTimer() {
+        if (lockoutTimer !== null) {
+          clearInterval(lockoutTimer);
+          lockoutTimer = null;
+        }
+      }
+
+      function clearLockoutState() {
+        clearLockoutTimer();
+        lockoutPanel.hidden = true;
+        document.body.classList.remove("is-lockout");
+        statusText.textContent = "Заблокировано";
+      }
+
+      function startLockout() {
+        clearLockoutTimer();
+        attemptsLeft = 0;
+        codeForm.hidden = true;
+        codeInput.value = "";
+        codeError.hidden = true;
+        codeInput.removeAttribute("aria-invalid");
+        lockoutPanel.hidden = false;
+        document.body.classList.add("is-lockout");
+        statusText.textContent = "Временно заблокировано";
+        lockoutPanel.focus();
+
+        let seconds = LOCKOUT_SECONDS;
+        lockoutSeconds.textContent = String(seconds);
+
+        lockoutTimer = setInterval(() => {
+          seconds -= 1;
+          lockoutSeconds.textContent = String(seconds);
+          if (seconds <= 0) {
+            clearLockoutTimer();
+            endLockout();
+          }
+        }, 1000);
+      }
+
+      function endLockout() {
+        clearLockoutTimer();
+        lockoutPanel.hidden = true;
+        document.body.classList.remove("is-lockout");
+        statusText.textContent = "Заблокировано";
+        attemptsLeft = MAX_ATTEMPTS;
+        codeForm.hidden = false;
+        codeInput.focus();
+        showToast("Демо-блокировка снята. Можно попробовать снова.");
+      }
+
+      signinBtn.addEventListener("click", () => {
+        signinBtn.hidden = true;
+        codeForm.hidden = false;
+        codeError.hidden = true;
+        codeInput.removeAttribute("aria-invalid");
+        codeInput.focus();
+      });
+
+      codeInput.addEventListener("input", () => {
+        codeError.hidden = true;
+        codeInput.removeAttribute("aria-invalid");
+      });
+
+      codeForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const entered = codeInput.value.trim();
+
+        if (entered === "1984") {
+          unlockToDesktop();
+          return;
+        }
+
+        attemptsLeft -= 1;
+
+        if (attemptsLeft <= 0) {
+          startLockout();
+          return;
+        }
+
+        codeError.textContent = `Неверный код. Осталось попыток: ${attemptsLeft}.`;
+        codeError.hidden = false;
+        codeInput.setAttribute("aria-invalid", "true");
+        codeInput.select();
+        codeInput.classList.remove("shake");
+        void codeInput.offsetWidth;
+        codeInput.classList.add("shake");
+      });
+
+      let lastFocus = null;
+
+      function openInfo() {
+        lastFocus = document.activeElement;
+        infoModal.hidden = false;
+        closeInfoBtn.focus();
+      }
+
+      function closeInfo() {
+        infoModal.hidden = true;
+        if (lastFocus && typeof lastFocus.focus === "function") {
+          lastFocus.focus();
+        }
+      }
+
+      infoBtn.addEventListener("click", openInfo);
+      closeInfoBtn.addEventListener("click", closeInfo);
+      infoModal.addEventListener("click", (event) => {
+        if (event.target === infoModal) closeInfo();
+      });
+
+      function showEndScreen(title, text) {
+        infoModal.hidden = true;
+        clearLockoutState();
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+        endTitle.textContent = title;
+        endText.textContent = text;
+        endScreen.hidden = false;
+        restartBtn.focus();
+      }
+
+      function endDemo() {
+        showEndScreen(
+          "Демо завершено",
+          "Компьютер не был заблокирован, пароль не запрашивался. Это была только визуальная имитация."
+        );
+      }
+
+      exitBtn.addEventListener("click", endDemo);
+      infoExitBtn.addEventListener("click", endDemo);
+
+      function resetLock() {
+        endScreen.hidden = true;
+        clearLockoutState();
+        attemptsLeft = MAX_ATTEMPTS;
+        codeForm.hidden = true;
+        signinBtn.hidden = false;
+        codeInput.value = "";
+        codeError.hidden = true;
+        codeInput.removeAttribute("aria-invalid");
+        lockScreen.hidden = false;
+        desktop.hidden = true;
+        desktop.classList.remove("is-active");
+        closeLauncher();
+        closePowerMenu();
+        updateClock();
+        signinBtn.focus();
+      }
+
+      restartBtn.addEventListener("click", resetLock);
+
+      async function toggleFullscreen() {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+            showToast("Полноэкранный режим. Esc — выйти.");
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch {
+          showToast("Браузер не разрешил полноэкранный режим. Нажмите F11.");
+        }
+      }
+
+      fullscreenBtn.addEventListener("click", toggleFullscreen);
+      fullscreenBtn2.addEventListener("click", toggleFullscreen);
+
+      function syncFullscreenUi() {
+        const isFullscreen = Boolean(document.fullscreenElement);
+        document.body.classList.toggle("is-fullscreen", isFullscreen);
+        fullscreenLabel.textContent = isFullscreen ? "Свернуть" : "На весь экран";
+        fullscreenBtn.setAttribute(
+          "aria-label",
+          isFullscreen ? "Выйти из полноэкранного режима" : "На весь экран"
+        );
+        fullscreenBtn.title = isFullscreen ? "Выйти из полноэкранного режима" : "На весь экран";
+        scheduleCursorHide();
+      }
+
+      document.addEventListener("fullscreenchange", syncFullscreenUi);
+
+      let cursorTimer;
+
+      function scheduleCursorHide() {
+        clearTimeout(cursorTimer);
+        document.body.classList.remove("hide-cursor");
+        if (document.fullscreenElement) {
+          cursorTimer = setTimeout(() => {
+            document.body.classList.add("hide-cursor");
+          }, 3000);
+        }
+      }
+
+      document.addEventListener("mousemove", scheduleCursorHide);
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !infoModal.hidden) {
+          event.preventDefault();
+          closeInfo();
+        }
+      });
+
+      const osClock = document.getElementById("osClock");
+      const activitiesBtn = document.getElementById("activitiesBtn");
+      const appLauncher = document.getElementById("appLauncher");
+      const launcherClose = document.getElementById("launcherClose");
+      const launcherSearch = document.getElementById("launcherSearch");
+      const launcherGrid = document.getElementById("launcherGrid");
+      const launcherEmpty = document.getElementById("launcherEmpty");
+      const dockLauncher = document.getElementById("dockLauncher");
+      const networkBtn = document.getElementById("networkBtn");
+      const soundBtn = document.getElementById("soundBtn");
+      const powerBtn = document.getElementById("powerBtn");
+      const powerMenu = document.getElementById("powerMenu");
+      const desktopToast = document.getElementById("desktopToast");
+      const windowsLayer = document.getElementById("windowsLayer");
+      const appWindows = Array.from(document.querySelectorAll(".app-window"));
+      const calcWindow = document.getElementById("window-calculator");
+
+      const osTimeFmt = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
+      const osDateFmt = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "short" });
+      let topZ = 10;
+      let activeWindow = null;
+
+      function updateOsClock() {
+        const now = new Date();
+        osClock.textContent = osDateFmt.format(now) + "  " + osTimeFmt.format(now);
+      }
+
+      updateOsClock();
+      setInterval(updateOsClock, 1000);
+
+      let desktopToastTimer;
+      function showDesktopToast(message) {
+        desktopToast.textContent = message;
+        desktopToast.classList.add("show");
+        clearTimeout(desktopToastTimer);
+        desktopToastTimer = setTimeout(() => desktopToast.classList.remove("show"), 3000);
+      }
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          "\"": "&quot;",
+          "'": "&#39;"
+        }[char]));
+      }
+
+      const windowLayouts = {
+        files: { w: 860, h: 560, x: 104, y: 52 },
+        browser: { w: 920, h: 600, x: 156, y: 30 },
+        calculator: { w: 360, h: 520, x: 820, y: 58 },
+        settings: { w: 800, h: 540, x: 220, y: 56 }
+      };
+
+      function focusWindow(win) {
+        appWindows.forEach((item) => item.classList.remove("is-focused"));
+        win.classList.add("is-focused");
+        win.style.zIndex = String(++topZ);
+        activeWindow = win;
+      }
+
+      function syncDock() {
+        document.querySelectorAll(".dock-btn[data-open-app]").forEach((button) => {
+          const win = document.querySelector('.app-window[data-app="' + button.dataset.openApp + '"]');
+          button.classList.toggle("is-active", Boolean(win && !win.hidden));
+        });
+      }
+
+      function openApp(name) {
+        const win = document.getElementById("window-" + name);
+        if (!win) return;
+        desktopToast.classList.remove("show");
+
+        if (!win.dataset.positioned && window.innerWidth > 780) {
+          const layout = windowLayouts[name] || { w: 760, h: 520, x: 140, y: 50 };
+          const width = Math.min(layout.w, Math.max(320, window.innerWidth - 190));
+          const height = Math.min(layout.h, Math.max(360, window.innerHeight - 150));
+          let left = Math.min(layout.x, window.innerWidth - width - 24);
+          let top = Math.min(layout.y, window.innerHeight - 36 - height - 16);
+          left = Math.max(88, left);
+          top = Math.max(8, top);
+          win.style.width = width + "px";
+          win.style.height = height + "px";
+          win.style.left = left + "px";
+          win.style.top = top + "px";
+          win.dataset.positioned = "1";
+        }
+
+        win.hidden = false;
+        focusWindow(win);
+        syncDock();
+
+        if (name === "files") renderFiles();
+        if (name === "browser") initBrowser();
+        if (name === "settings") setSettingsTab("appearance");
+      }
+
+      function closeLauncher() {
+        appLauncher.hidden = true;
+        activitiesBtn.setAttribute("aria-expanded", "false");
+        dockLauncher.setAttribute("aria-expanded", "false");
+      }
+
+      function openLauncher() {
+        appLauncher.hidden = false;
+        activitiesBtn.setAttribute("aria-expanded", "true");
+        dockLauncher.setAttribute("aria-expanded", "true");
+        launcherSearch.value = "";
+        filterLauncher("");
+        setTimeout(() => launcherSearch.focus(), 0);
+      }
+
+      function filterLauncher(query) {
+        const normalized = query.trim().toLowerCase();
+        let visible = 0;
+        launcherGrid.querySelectorAll(".launcher-app").forEach((button) => {
+          const match = !normalized || button.dataset.name.includes(normalized) || button.textContent.toLowerCase().includes(normalized);
+          button.hidden = !match;
+          if (match) visible += 1;
+        });
+        launcherEmpty.hidden = visible > 0;
+      }
+
+      activitiesBtn.addEventListener("click", () => {
+        if (appLauncher.hidden) openLauncher();
+        else closeLauncher();
+      });
+      dockLauncher.addEventListener("click", openLauncher);
+      launcherClose.addEventListener("click", closeLauncher);
+      launcherSearch.addEventListener("input", () => filterLauncher(launcherSearch.value));
+      appLauncher.addEventListener("click", (event) => {
+        if (event.target === appLauncher) closeLauncher();
+      });
+
+      document.addEventListener("click", (event) => {
+        const opener = event.target.closest("[data-open-app]");
+        if (!opener) return;
+        closeLauncher();
+        openApp(opener.dataset.openApp);
+      });
+
+      function openPowerMenu() {
+        powerMenu.hidden = false;
+        powerBtn.setAttribute("aria-expanded", "true");
+      }
+
+      function closePowerMenu() {
+        powerMenu.hidden = true;
+        powerBtn.setAttribute("aria-expanded", "false");
+      }
+
+      powerBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (powerMenu.hidden) openPowerMenu();
+        else closePowerMenu();
+      });
+
+      document.addEventListener("click", (event) => {
+        if (powerMenu.hidden) return;
+        if (event.target.closest("#powerMenu") || event.target.closest("#powerBtn")) return;
+        closePowerMenu();
+      });
+
+      powerMenu.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-power-action]");
+        if (!button) return;
+        const action = button.dataset.powerAction;
+        closePowerMenu();
+        if (action === "lock") lockDesktop();
+        if (action === "settings") openApp("settings");
+        if (action === "end") endDemo();
+      });
+
+      function lockDesktop() {
+        closeLauncher();
+        closePowerMenu();
+        resetLock();
+        updateClock();
+      }
+
+      function unlockToDesktop() {
+        clearLockoutState();
+        lockScreen.hidden = true;
+        desktop.hidden = false;
+        desktop.classList.add("is-active");
+        updateOsClock();
+        syncDock();
+        showDesktopToast("Код верный. Добро пожаловать в Linux Demo.");
+      }
+
+      osClock.addEventListener("click", () => {
+        const text = new Date().toLocaleDateString("ru-RU", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric"
+        });
+        showDesktopToast(text.charAt(0).toUpperCase() + text.slice(1));
+      });
+
+      networkBtn.addEventListener("click", () => {
+        openApp("settings");
+        setSettingsTab("network");
+      });
+
+      soundBtn.addEventListener("click", () => {
+        openApp("settings");
+        setSettingsTab("sound");
+      });
+
+      appWindows.forEach((win) => {
+        win.querySelectorAll("[data-win-action]").forEach((button) => {
+          button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const action = button.dataset.winAction;
+            if (action === "close") {
+              win.hidden = true;
+              if (activeWindow === win) activeWindow = null;
+            } else if (action === "minimize") {
+              win.hidden = true;
+              if (activeWindow === win) activeWindow = null;
+            } else if (action === "maximize") {
+              win.classList.toggle("is-maximized");
+            }
+            syncDock();
+          });
+        });
+
+        win.addEventListener("pointerdown", () => focusWindow(win));
+
+        const bar = win.querySelector(".win-titlebar");
+        let drag = null;
+
+        bar.addEventListener("pointerdown", (event) => {
+          if (event.target.closest("button")) return;
+          if (window.innerWidth <= 780) return;
+          if (win.classList.contains("is-maximized")) return;
+          const winRect = win.getBoundingClientRect();
+          const layerRect = windowsLayer.getBoundingClientRect();
+          drag = {
+            startX: event.clientX,
+            startY: event.clientY,
+            left: winRect.left - layerRect.left,
+            top: winRect.top - layerRect.top
+          };
+          bar.setPointerCapture(event.pointerId);
+          event.preventDefault();
+        });
+
+        bar.addEventListener("pointermove", (event) => {
+          if (!drag) return;
+          const maxLeft = Math.max(0, windowsLayer.clientWidth - win.offsetWidth);
+          const maxTop = Math.max(0, windowsLayer.clientHeight - win.offsetHeight);
+          const left = Math.max(0, Math.min(drag.left + event.clientX - drag.startX, maxLeft));
+          const top = Math.max(0, Math.min(drag.top + event.clientY - drag.startY, maxTop));
+          win.style.left = left + "px";
+          win.style.top = top + "px";
+        });
+
+        bar.addEventListener("pointerup", () => { drag = null; });
+        bar.addEventListener("pointercancel", () => { drag = null; });
+        bar.addEventListener("dblclick", (event) => {
+          if (!event.target.closest("button")) win.classList.toggle("is-maximized");
+        });
+      });
+
+      const fileSystem = {
+        "/home/demo": [
+          { name: "Документы", type: "folder", target: "/home/demo/Документы", size: "—", date: "27.11.2026" },
+          { name: "Загрузки", type: "folder", target: "/home/demo/Загрузки", size: "—", date: "27.11.2026" },
+          { name: "Изображения", type: "folder", target: "/home/demo/Изображения", size: "—", date: "26.11.2026" },
+          { name: "Музыка", type: "folder", target: "/home/demo/Музыка", size: "—", date: "25.11.2026" },
+          { name: "заметка.txt", type: "text", size: "1,2 КБ", date: "27.11.2026", content: "Заметка для демо-системы.\n\nКод разблокировки: 1984\nОбои меняются в настройках.\nВсе приложения работают офлайн." },
+          { name: "README.md", type: "text", size: "2,4 КБ", date: "26.11.2026", content: "# Linux Demo\n\nЭто визуальная имитация рабочего стола Linux.\nОна не запускает настоящую ОС и не меняет систему.\n\nПриложения: Файлы, Браузер, Калькулятор, Настройки." }
+        ],
+        "/home/demo/Документы": [
+          { name: "Проекты", type: "folder", target: "/home/demo/Документы/Проекты", size: "—", date: "24.11.2026" },
+          { name: "идеи.txt", type: "text", size: "860 Б", date: "27.11.2026", content: "Идеи для демо:\n- добавить терминал;\n- сделать больше обоев;\n- научить браузер открывать локальные страницы." },
+          { name: "план.txt", type: "text", size: "1,1 КБ", date: "25.11.2026", content: "План демо-рабочего стола:\n1. Экран блокировки.\n2. Код 1984.\n3. Рабочий стол Linux.\n4. Файлы, браузер, калькулятор, настройки." }
+        ],
+        "/home/demo/Документы/Проекты": [
+          { name: "linux-demo.txt", type: "text", size: "740 Б", date: "23.11.2026", content: "Linux Demo — это одностраничная имитация.\nНикакие системные файлы не затрагиваются." },
+          { name: "arduino.txt", type: "text", size: "1,3 КБ", date: "22.11.2026", content: "Подборка Arduino-проектов лежит в отдельной папке.\nЗдесь только демонстрационный текст." }
+        ],
+        "/home/demo/Загрузки": [
+          { name: "linux-demo.iso", type: "disk", size: "2,1 ГБ", date: "27.11.2026" },
+          { name: "обои.png", type: "image", size: "4,8 МБ", date: "26.11.2026" },
+          { name: "трек.mp3", type: "audio", size: "7,2 МБ", date: "25.11.2026" }
+        ],
+        "/home/demo/Изображения": [
+          { name: "закат.png", type: "image", size: "3,4 МБ", date: "26.11.2026" },
+          { name: "рабочий-стол.png", type: "image", size: "5,1 МБ", date: "24.11.2026" }
+        ],
+        "/home/demo/Музыка": [
+          { name: "ambient.mp3", type: "audio", size: "8,6 МБ", date: "25.11.2026" },
+          { name: "playlist.txt", type: "text", size: "320 Б", date: "25.11.2026", content: "1. ambient.mp3\n2. demo-theme.mp3\n3. silence.mp3" }
+        ]
+      };
+
+      let filesPath = "/home/demo";
+      let filesHistory = ["/home/demo"];
+      let filesIndex = 0;
+      let selectedFileName = null;
+
+      const filesList = document.getElementById("filesList");
+      const filesBreadcrumb = document.getElementById("filesBreadcrumb");
+      const filesBack = document.getElementById("filesBack");
+      const filesForward = document.getElementById("filesForward");
+      const filesUp = document.getElementById("filesUp");
+      const filesPreview = document.getElementById("filesPreview");
+      const filesPreviewName = document.getElementById("filesPreviewName");
+      const filesPreviewBody = document.getElementById("filesPreviewBody");
+      const filesPreviewClose = document.getElementById("filesPreviewClose");
+
+      function fileIcon(type) {
+        if (type === "folder") return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+        if (type === "image") return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.4"/><path d="M21 16l-5-5-8 8"/></svg>';
+        if (type === "audio") return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>';
+        if (type === "disk") return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/></svg>';
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/></svg>';
+      }
+
+      function showFilePreview(item) {
+        filesPreview.hidden = false;
+        filesPreviewName.textContent = item.name;
+        if (item.type === "text") {
+          filesPreviewBody.textContent = item.content;
+        } else if (item.type === "image") {
+          filesPreviewBody.textContent = "Предпросмотр изображения в демо недоступен.\nФайл: " + item.name;
+        } else if (item.type === "audio") {
+          filesPreviewBody.textContent = "Аудиофайл в демо не воспроизводится.\nФайл: " + item.name;
+        } else {
+          filesPreviewBody.textContent = "Предпросмотр недоступен.\nФайл: " + item.name;
+        }
+      }
+
+      function renderFiles() {
+        const items = fileSystem[filesPath] || fileSystem["/home/demo"];
+        filesList.innerHTML = items.map((item, index) => {
+          const selected = selectedFileName === item.name ? " is-selected" : "";
+          return '<button class="file-row' + selected + '" type="button" data-index="' + index + '">' +
+            '<span class="file-name"><span class="file-icon ' + item.type + '">' + fileIcon(item.type) + '</span><span>' + escapeHtml(item.name) + '</span></span>' +
+            '<span class="file-size">' + item.size + '</span><span class="file-date">' + item.date + '</span></button>';
+        }).join("");
+
+        const parts = filesPath.split("/").filter(Boolean);
+        let accumulated = "";
+        filesBreadcrumb.innerHTML = parts.map((part, index) => {
+          accumulated += "/" + part;
+          const separator = index < parts.length - 1 ? "<i>/</i>" : "";
+          return '<button type="button" data-crumb="' + escapeHtml(accumulated) + '">' + escapeHtml(part) + "</button>" + separator;
+        }).join("");
+
+        document.querySelectorAll(".files-place").forEach((button) => {
+          button.classList.toggle("active", button.dataset.path === filesPath);
+        });
+
+        filesBack.disabled = filesIndex <= 0;
+        filesForward.disabled = filesIndex >= filesHistory.length - 1;
+        filesUp.disabled = filesPath === "/home/demo";
+      }
+
+      function navigateFiles(path, push) {
+        if (!fileSystem[path]) return;
+        filesPath = path;
+        selectedFileName = null;
+        filesPreview.hidden = true;
+        if (push !== false) {
+          filesHistory = filesHistory.slice(0, filesIndex + 1);
+          filesHistory.push(path);
+          filesIndex = filesHistory.length - 1;
+        }
+        renderFiles();
+      }
+
+      filesList.addEventListener("click", (event) => {
+        const row = event.target.closest(".file-row");
+        if (!row) return;
+        const item = fileSystem[filesPath][Number(row.dataset.index)];
+        if (item.type === "folder") {
+          navigateFiles(item.target);
+          return;
+        }
+        selectedFileName = item.name;
+        renderFiles();
+        showFilePreview(item);
+      });
+
+      filesBreadcrumb.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-crumb]");
+        if (button) navigateFiles(button.dataset.crumb);
+      });
+
+      document.querySelectorAll(".files-place").forEach((button) => {
+        button.addEventListener("click", () => navigateFiles(button.dataset.path));
+      });
+
+      filesBack.addEventListener("click", () => {
+        if (filesIndex <= 0) return;
+        filesIndex -= 1;
+        navigateFiles(filesHistory[filesIndex], false);
+      });
+
+      filesForward.addEventListener("click", () => {
+        if (filesIndex >= filesHistory.length - 1) return;
+        filesIndex += 1;
+        navigateFiles(filesHistory[filesIndex], false);
+      });
+
+      filesUp.addEventListener("click", () => {
+        const parent = filesPath.split("/").slice(0, -1).join("/");
+        if (fileSystem[parent]) navigateFiles(parent);
+      });
+
+      filesPreviewClose.addEventListener("click", () => {
+        filesPreview.hidden = true;
+        selectedFileName = null;
+        renderFiles();
+      });
+
+      let browserInitialized = false;
+      let browserHistory = ["demo://start"];
+      let browserIndex = 0;
+
+      const browserPage = document.getElementById("browserPage");
+      const browserWrap = document.querySelector(".browser-page-wrap");
+      const browserAddress = document.getElementById("browserAddress");
+      const browserForm = document.getElementById("browserForm");
+      const browserTabTitle = document.getElementById("browserTabTitle");
+      const browserBack = document.getElementById("browserBack");
+      const browserForward = document.getElementById("browserForward");
+      const browserReload = document.getElementById("browserReload");
+      const browserHome = document.getElementById("browserHome");
+      const browserNewTab = document.getElementById("browserNewTab");
+      const browserStar = document.getElementById("browserStar");
+
+      const browserTitles = {
+        start: "Новая вкладка",
+        linux: "Что такое Linux",
+        docs: "Документация",
+        news: "Новости"
+      };
+
+      function webBrand() {
+        return '<div class="web-brand"><span class="web-brand-mark">L</span> Linux Demo Browser</div>';
+      }
+
+      const browserPages = {
+        start() {
+          return webBrand() +
+            '<div class="web-hero"><h1>Спокойный браузер для демо-системы.</h1>' +
+            '<p>Это офлайн-имитация: страницы открываются внутри приложения, а настоящая сеть не используется.</p>' +
+            '<form class="web-search" id="webSearchForm"><input name="q" type="search" placeholder="Поиск в демо-интернете" autocomplete="off" aria-label="Поиск"><button type="submit">Найти</button></form>' +
+            '<div class="web-links">' +
+            '<button class="web-link" type="button" data-browser-url="demo://linux"><strong>Что такое Linux</strong><span>Коротко о системе</span></button>' +
+            '<button class="web-link" type="button" data-browser-url="demo://docs"><strong>Документация</strong><span>Команды и настройки</span></button>' +
+            '<button class="web-link" type="button" data-browser-url="demo://news"><strong>Новости</strong><span>Демо-лента</span></button>' +
+            "</div></div>";
+        },
+        linux() {
+          return webBrand() +
+            '<article class="web-article"><h1>Что такое Linux</h1>' +
+            "<p>Linux — семейство открытых операционных систем на базе ядра Linux. Оно используется на серверах, ноутбуках, телефонах и встраиваемых устройствах.</p>" +
+            "<h2>Почему это демо</h2><p>Здесь показан только внешний вид рабочего стола. Настоящая система не запускается, файлы не меняются.</p>" +
+            '<div class="web-code">uname -a\nLinux demo 6.8.0-demo #1 SMP\nDesktop: Linux Demo 1.0</div>' +
+            "<h2>Три факта</h2><ul><li>Открытый исходный код.</li><li>Множество дистрибутивов.</li><li>Гибкая настройка.</li></ul></article>";
+        },
+        docs() {
+          return webBrand() +
+            '<article class="web-article"><h1>Документация демо-системы</h1>' +
+            "<p>Внутри демо всё работает локально. Настоящие команды терминала не выполняются.</p>" +
+            '<div class="web-code">sudo apt update\nsudo apt install demo-app\ndemo --start</div>' +
+            "<h2>Горячие клавиши</h2><ul><li>Esc — закрыть меню.</li><li>Двойной клик по заголовку — развернуть окно.</li><li>Код разблокировки — 1984.</li></ul></article>";
+        },
+        news() {
+          return webBrand() +
+            '<article class="web-article"><h1>Демо-новости</h1>' +
+            '<div class="web-results">' +
+            '<div class="web-result"><h2>Linux Demo 1.0: рабочий стол готов</h2><span>27 ноября 2026</span><p>В демо появились файлы, браузер, калькулятор и настройки. Всё работает офлайн.</p></div>' +
+            '<div class="web-result"><h2>Браузер научился открывать локальные страницы</h2><span>27 ноября 2026</span><p>Адресная строка понимает demo:// и поисковые запросы.</p></div>' +
+            '<div class="web-result"><h2>Обои можно менять в настройках</h2><span>26 ноября 2026</span><p>Доступны три варианта оформления рабочего стола.</p></div>' +
+            "</div></article>";
+        }
+      };
+
+      function searchPage(query) {
+        const safe = escapeHtml(query);
+        return webBrand() +
+          '<article class="web-article"><h1>Результаты поиска</h1>' +
+          '<p>Демо-поиск по запросу «' + safe + '». Настоящая сеть не используется.</p>' +
+          '<div class="web-results">' +
+          '<div class="web-result"><h2>Linux Demo: руководство</h2><span>demo://docs</span><p>Как открыть приложения, сменить обои и вернуться на экран блокировки.</p></div>' +
+          '<div class="web-result"><h2>Что такое Linux</h2><span>demo://linux</span><p>Короткая вводная страница о семействе открытых систем.</p></div>' +
+          '<div class="web-result"><h2>Новости демо-системы</h2><span>demo://news</span><p>Свежие (и совершенно вымышленные) обновления Linux Demo.</p></div>' +
+          "</div></article>";
+      }
+
+      function offlinePage(url) {
+        return webBrand() +
+          '<div class="web-offline"><div class="web-big">⚡</div><h1>Нет подключения</h1>' +
+          "<p>Демо-браузер не выходит в интернет. Адрес <strong>" + escapeHtml(url) + "</strong> не открыт.</p>" +
+          '<p>Попробуйте локальные страницы: <button class="web-link" type="button" data-browser-url="demo://linux">Что такое Linux</button></p></div>';
+      }
+
+      function updateBrowserNav() {
+        browserBack.disabled = browserIndex <= 0;
+        browserForward.disabled = browserIndex >= browserHistory.length - 1;
+      }
+
+      function renderBrowser(raw) {
+        let html;
+        let title;
+        let address = raw;
+
+        if (raw.indexOf("demo://") === 0) {
+          const key = raw.slice(7);
+          const page = browserPages[key] || browserPages.start;
+          html = page();
+          title = browserTitles[key] || "Новая вкладка";
+        } else if (raw.indexOf("search:") === 0) {
+          const query = raw.slice(7);
+          html = searchPage(query);
+          title = "Поиск: " + query;
+          address = query;
+        } else {
+          html = offlinePage(raw);
+          title = "Нет подключения";
+        }
+
+        browserPage.innerHTML = '<div class="web-page">' + html + "</div>";
+        browserWrap.scrollTop = 0;
+        browserWrap.scrollLeft = 0;
+        browserAddress.value = address;
+        browserTabTitle.textContent = title;
+        updateBrowserNav();
+        if (activeWindow && activeWindow.id === "window-browser") focusWindow(activeWindow);
+      }
+
+      function navigateBrowser(input) {
+        const value = String(input).trim();
+        if (!value) return;
+        let target;
+        if (value.indexOf("demo://") === 0) {
+          target = value;
+        } else if (value.indexOf("http://") === 0 || value.indexOf("https://") === 0 || (value.indexOf(".") !== -1 && value.indexOf(" ") === -1)) {
+          target = value;
+        } else {
+          target = "search:" + value;
+        }
+        browserHistory = browserHistory.slice(0, browserIndex + 1);
+        browserHistory.push(target);
+        browserIndex = browserHistory.length - 1;
+        renderBrowser(target);
+      }
+
+      function initBrowser() {
+        if (browserInitialized) return;
+        browserInitialized = true;
+        renderBrowser("demo://start");
+      }
+
+      browserForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        navigateBrowser(browserAddress.value);
+      });
+
+      browserBack.addEventListener("click", () => {
+        if (browserIndex <= 0) return;
+        browserIndex -= 1;
+        renderBrowser(browserHistory[browserIndex]);
+      });
+
+      browserForward.addEventListener("click", () => {
+        if (browserIndex >= browserHistory.length - 1) return;
+        browserIndex += 1;
+        renderBrowser(browserHistory[browserIndex]);
+      });
+
+      browserReload.addEventListener("click", () => renderBrowser(browserHistory[browserIndex]));
+      browserHome.addEventListener("click", () => navigateBrowser("demo://start"));
+      browserNewTab.addEventListener("click", () => {
+        navigateBrowser("demo://start");
+        showDesktopToast("Новая вкладка (демо)");
+      });
+      browserStar.addEventListener("click", () => showDesktopToast("Закладка сохранена (демо)"));
+
+      browserPage.addEventListener("click", (event) => {
+        const link = event.target.closest("[data-browser-url]");
+        if (link) navigateBrowser(link.dataset.browserUrl);
+      });
+
+      browserPage.addEventListener("submit", (event) => {
+        if (event.target.id !== "webSearchForm") return;
+        event.preventDefault();
+        const input = event.target.querySelector("input");
+        if (input) navigateBrowser(input.value);
+      });
+
+      browserAddress.addEventListener("focus", () => browserAddress.select());
+
+      const calcExpression = document.getElementById("calcExpression");
+      const calcResult = document.getElementById("calcResult");
+      let calcDisplayValue = "0";
+      let calcPrevious = null;
+      let calcOperator = null;
+      let calcWaiting = false;
+
+      function calcFormat(value) {
+        if (!Number.isFinite(value)) return "Ошибка";
+        const rounded = Math.round(value * 1e10) / 1e10;
+        return String(rounded);
+      }
+
+      function calcUpdate() {
+        calcResult.textContent = calcDisplayValue;
+        calcResult.classList.toggle("is-error", calcDisplayValue === "Ошибка");
+      }
+
+      function calcCompute(a, b, operator) {
+        if (operator === "+") return a + b;
+        if (operator === "−") return a - b;
+        if (operator === "×") return a * b;
+        if (operator === "÷") return b === 0 ? NaN : a / b;
+        return b;
+      }
+
+      function calcClear() {
+        calcDisplayValue = "0";
+        calcPrevious = null;
+        calcOperator = null;
+        calcWaiting = false;
+        calcExpression.textContent = "";
+        calcUpdate();
+      }
+
+      function calcDigit(digit) {
+        if (calcDisplayValue === "Ошибка" || calcWaiting) {
+          calcDisplayValue = digit;
+          calcWaiting = false;
+        } else if (calcDisplayValue === "0") {
+          calcDisplayValue = digit;
+        } else if (calcDisplayValue.replace("-", "").replace(".", "").length < 12) {
+          calcDisplayValue += digit;
+        }
+        calcUpdate();
+      }
+
+      function calcDot() {
+        if (calcDisplayValue === "Ошибка" || calcWaiting) {
+          calcDisplayValue = "0.";
+          calcWaiting = false;
+        } else if (!calcDisplayValue.includes(".")) {
+          calcDisplayValue += ".";
+        }
+        calcUpdate();
+      }
+
+      function calcSign() {
+        if (calcDisplayValue === "Ошибка" || calcDisplayValue === "0") return;
+        calcDisplayValue = calcDisplayValue.startsWith("-") ? calcDisplayValue.slice(1) : "-" + calcDisplayValue;
+        calcUpdate();
+      }
+
+      function calcPercent() {
+        const value = parseFloat(calcDisplayValue);
+        if (!Number.isFinite(value)) return;
+        calcDisplayValue = calcFormat(value / 100);
+        calcWaiting = false;
+        calcUpdate();
+      }
+
+      function calcOperatorPress(operator) {
+        const value = parseFloat(calcDisplayValue);
+        if (!Number.isFinite(value)) return;
+
+        if (calcOperator && !calcWaiting) {
+          const result = calcCompute(calcPrevious, value, calcOperator);
+          calcDisplayValue = calcFormat(result);
+          calcPrevious = parseFloat(calcDisplayValue);
+          if (calcDisplayValue === "Ошибка") {
+            calcOperator = null;
+            calcWaiting = true;
+            calcExpression.textContent = "";
+            calcUpdate();
+            return;
+          }
+        } else {
+          calcPrevious = value;
+        }
+
+        calcOperator = operator;
+        calcWaiting = true;
+        calcExpression.textContent = calcPrevious + " " + operator;
+        calcUpdate();
+      }
+
+      function calcEquals() {
+        if (!calcOperator || calcWaiting) return;
+        const value = parseFloat(calcDisplayValue);
+        const result = calcCompute(calcPrevious, value, calcOperator);
+        calcExpression.textContent = calcPrevious + " " + calcOperator + " " + value + " =";
+        calcDisplayValue = calcFormat(result);
+        calcPrevious = null;
+        calcOperator = null;
+        calcWaiting = true;
+        calcUpdate();
+      }
+
+      document.querySelector(".calc-grid").addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        const action = button.dataset.calc;
+        if (action === "digit") calcDigit(button.dataset.digit);
+        else if (action === "dot") calcDot();
+        else if (action === "clear") calcClear();
+        else if (action === "sign") calcSign();
+        else if (action === "percent") calcPercent();
+        else if (action === "op") calcOperatorPress(button.dataset.op);
+        else if (action === "equals") calcEquals();
+      });
+
+      const settingsTabs = Array.from(document.querySelectorAll(".settings-tab"));
+      const settingsPanels = Array.from(document.querySelectorAll(".settings-panel"));
+      const wifiToggle = document.getElementById("wifiToggle");
+      const wifiStatus = document.getElementById("wifiStatus");
+      const muteToggle = document.getElementById("muteToggle");
+      const volumeRange = document.getElementById("volumeRange");
+      const volumeLabel = document.getElementById("volumeLabel");
+      let wifiOn = true;
+      let soundOn = true;
+
+      function setSettingsTab(name) {
+        settingsTabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.settingsTab === name));
+        settingsPanels.forEach((panel) => { panel.hidden = panel.dataset.panel !== name; });
+      }
+
+      settingsTabs.forEach((tab) => {
+        tab.addEventListener("click", () => setSettingsTab(tab.dataset.settingsTab));
+      });
+
+      document.querySelectorAll("[data-wallpaper-choice]").forEach((button) => {
+        button.addEventListener("click", () => {
+          desktop.dataset.wallpaper = button.dataset.wallpaperChoice;
+          document.querySelectorAll("[data-wallpaper-choice]").forEach((item) => {
+            item.classList.toggle("active", item === button);
+          });
+          showDesktopToast("Обои изменены");
+        });
+      });
+
+      function setWifi(on) {
+        wifiOn = on;
+        wifiToggle.classList.toggle("on", wifiOn);
+        wifiToggle.setAttribute("aria-checked", String(wifiOn));
+        wifiStatus.textContent = wifiOn ? "Подключено к DemoNet" : "Wi-Fi отключён";
+        networkBtn.classList.toggle("is-off", !wifiOn);
+      }
+
+      wifiToggle.addEventListener("click", () => setWifi(!wifiOn));
+
+      document.querySelectorAll(".net-item").forEach((item) => {
+        item.addEventListener("click", () => {
+          document.querySelectorAll(".net-item").forEach((other) => other.classList.remove("active"));
+          item.classList.add("active");
+          setWifi(true);
+          showDesktopToast("Подключено: " + item.textContent.trim().split(" ")[0]);
+        });
+      });
+
+      function setSound(on) {
+        soundOn = on;
+        muteToggle.classList.toggle("on", soundOn);
+        muteToggle.setAttribute("aria-checked", String(soundOn));
+        soundBtn.classList.toggle("is-muted", !soundOn);
+        volumeLabel.textContent = soundOn ? volumeRange.value + "%" : "Выключено";
+      }
+
+      muteToggle.addEventListener("click", () => setSound(!soundOn));
+
+      volumeRange.addEventListener("input", () => {
+        if (Number(volumeRange.value) > 0 && !soundOn) setSound(true);
+        volumeLabel.textContent = volumeRange.value + "%";
+        soundBtn.classList.toggle("is-muted", Number(volumeRange.value) === 0);
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (desktop.hidden) return;
+
+        if (event.key === "Escape") {
+          if (!appLauncher.hidden) {
+            closeLauncher();
+            return;
+          }
+          if (!powerMenu.hidden) {
+            closePowerMenu();
+            return;
+          }
+        }
+
+        if (!activeWindow || activeWindow.id !== "window-calculator") return;
+        if (event.target.matches("input, textarea")) return;
+
+        const key = event.key;
+
+        if (/^[0-9]$/.test(key)) {
+          calcDigit(key);
+          event.preventDefault();
+          return;
+        }
+
+        if (key === "." || key === ",") {
+          calcDot();
+          event.preventDefault();
+          return;
+        }
+
+        if (key === "+" || key === "-" || key === "*" || key === "/") {
+          const operators = { "+": "+", "-": "−", "*": "×", "/": "÷" };
+          calcOperatorPress(operators[key]);
+          event.preventDefault();
+          return;
+        }
+
+        if (key === "Enter" || key === "=") {
+          calcEquals();
+          event.preventDefault();
+          return;
+        }
+
+        if (key === "Escape" || key.toLowerCase() === "c") {
+          calcClear();
+          event.preventDefault();
+          return;
+        }
+
+        if (key === "Backspace") {
+          if (calcDisplayValue !== "Ошибка" && calcDisplayValue.length > 1) {
+            calcDisplayValue = calcDisplayValue.slice(0, -1);
+          } else {
+            calcDisplayValue = "0";
+          }
+          calcUpdate();
+          event.preventDefault();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
